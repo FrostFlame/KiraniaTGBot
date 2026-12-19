@@ -35,7 +35,9 @@ class Config:
     OPENROUTER_BASE_URL: str = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
     GROQ_BASE_URL: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "")
+    DB_PATH: str = os.getenv(
+        "DB_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "assistant.db")
+    )
 
     WEBHOOK_URL: str = os.getenv("WEBHOOK_URL", "")
 
@@ -53,8 +55,6 @@ class Config:
             errors.append("OPENROUTER_API_KEY не задан в .env")
         if not cls.GROQ_API_KEY:
             errors.append("GROQ_API_KEY не задан в .env")
-        if not cls.DATABASE_URL:
-            errors.append("DATABASE_URL не задан в .env")
         if cls.ALLOWED_USER_ID == 0:
             errors.append("ALLOWED_USER_ID не задан в .env")
         return errors

@@ -2,7 +2,7 @@ import logging
 from typing import Optional
 
 from aiogram import Router, F, Bot
-from aiogram.types import Message, BufferedInputFile
+from aiogram.types import Message, FSInputFile
 from aiogram.filters import Command
 from aiogram.enums import ParseMode
 
@@ -302,10 +302,7 @@ async def cmd_clear(message: Message) -> None:
 
 @router.message(Command("backup"))
 async def cmd_backup(message: Message) -> None:
-    """Выгружает таблицы rules, glossary, notes в backup.json и отправляет пользователю.
-
-    Резервная копия формируется в памяти и отправляется как документ backup.json
-    (только для ALLOWED_USER_ID).
+    """Отправляет пользователю файл базы данных assistant.db (только для ALLOWED_USER_ID).
 
     Args:
         message: Сообщение с командой /backup.
@@ -316,18 +313,14 @@ async def cmd_backup(message: Message) -> None:
     assert bot is not None
     assert db is not None
     try:
-        backup_json = await db.export_backup()
-        file = BufferedInputFile(
-            backup_json.encode("utf-8"),
-            filename="backup.json",
-        )
+        file = FSInputFile(db.db_path, filename="assistant.db")
         await bot.send_document(
             chat_id=message.chat.id,
             document=file,
-            caption="💾 Резервная копия базы данных (rules, glossary, notes)",
+            caption="💾 Резервная копия базы данных (assistant.db)",
         )
     except Exception as exc:
-        logger.exception("Ошибка при создании резервной копии")
+        logger.exception("Ошибка при отправке резервной копии")
         await message.answer(f"Ошибка при отправке резервной копии: {exc}")
 
 

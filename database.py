@@ -1,9 +1,10 @@
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from typing import Optional
 
-import asyncpg
+import aiosqlite
 
 from config import Config
 
@@ -11,58 +12,58 @@ logger = logging.getLogger(__name__)
 
 
 class Database:
-    """Асинхронная обёртка над PostgreSQL через asyncpg.
+    """Асинхронная обёртка над SQLite через aiosqlite.
 
-    Управляет пулом соединений к базе данных Neon, создаёт таблицы
+    Управляет соединением с базой данных SQLite, создаёт таблицы
     и предоставляет методы для работы с правилами, глоссарием, заметками
     и историей чата.
 
     Attributes:
-        database_url: Строка подключения к PostgreSQL.
-        _pool: Внутренний пул соединений asyncpg (создаётся в connect()).
+        db_path: Путь к файлу базы данных SQLite.
+        _conn: Внутреннее соединение aiosqlite (создаётся в connect()).
     """
 
-    def __init__(self, database_url: Optional[str] = None) -> None:
+    def __init__(self, db_path: Optional[str] = None) -> None:
         """Инициализирует объект базы данных.
 
         Args:
-            database_url: Строка подключения к PostgreSQL (берётся из Config.DATABASE_URL по умолчанию).
+            db_path: Путь к файлу базы данных SQLite (берётся из Config.DB_PATH по умолчанию).
         """
-        self.database_url = database_url or Config.DATABASE_URL
-        self._pool: Optional[asyncpg.Pool] = None
+        self.db_path = db_path or Config.DB_PATH
+        self._conn: Optional[aiosqlite.Connection] = None
 
     async def connect(self) -> None:
-        """Устанавливает пул соединений с базой данных и инициализирует таблицы."""
-        self._pool = await asyncpg.create_pool(self.database_url)
-        async with self._pool.acquire() as conn:
-            await self._init_tables(conn)
+        """Устанавливает соединение с базой данных и инициализирует таблицы."""
+        self._conn = await aiosqlite.connect(self.db_path)
+        self._conn.row_factory = aiosqlite.Row
+        await self._init_tables()
 
     async def close(self) -> None:
-        """Закрывает пул соединений с базой данных, если он открыт."""
-        if self._pool is not None:
-            await self._pool.close()
-            self._pool = None
+        """Закрывает соединение с базой данных, если оно открыто."""
+        if self._conn is not None:
+            await self._conn.close()
+            self._conn = None
 
     @property
-    def pool(self) -> asyncpg.Pool:
-        """Возвращает активный пул соединений с базой данных.
+    def conn(self) -> aiosqlite.Connection:
+        """Возвращает активное соединение с базой данных.
 
         Raises:
             RuntimeError: Если connect() не был вызван beforehand.
         """
-        if self._pool is None:
+        if self._conn is None:
             raise RuntimeError("Database not connected. Call connect() first.")
-        return self._pool
+        return self._conn
 
-    async def _init_tables(self, conn: asyncpg.Connection) -> None:
+    async def _init_tables(self) -> None:
         """Создаёт все таблицы базы данных, если они ещё не существуют.
 
         Таблицы: rules, glossary, notes, chat_history.
         """
-        await conn.execute(
+        await self.conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS rules (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 rule_text TEXT NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
@@ -73,7 +74,7 @@ class Database:
             );
 
             CREATE TABLE IF NOT EXISTS notes (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 category TEXT,
                 tags TEXT,
                 title TEXT,
@@ -82,17 +83,18 @@ class Database:
             );
 
             CREATE TABLE IF NOT EXISTS chat_history (
-                id SERIAL PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 role TEXT,
                 content TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
             """
         )
+        await self.conn.commit()
 
     @staticmethod
     def _row_to_dict(row) -> dict:
-        """Преобразует запись asyncpg в словарь, превращая datetime в ISO-строку."""
+        """Преобразует запись aiosqlite.Row в словарь, превращая datetime в ISO-строку."""
         data = dict(row)
         for key, value in data.items():
             if isinstance(value, datetime):
@@ -115,11 +117,13 @@ class Database:
         Returns:
             ID вставленного правила.
         """
-        return await self.pool.fetchval(
-            "INSERT INTO rules (rule_text, created_at) VALUES ($1, $2) RETURNING id",
+        cursor = await self.conn.execute(
+            "INSERT INTO rules (rule_text, created_at) VALUES (?, ?)",
             rule_text,
             self._now(),
         )
+        await self.conn.commit()
+        return cursor.lastrowid
 
     async def get_rules(self) -> list[dict]:
         """Возвращает все правила поведения, отсортированные по ID.
@@ -127,9 +131,10 @@ class Database:
         Returns:
             Список словарей с ключами id, rule_text, created_at.
         """
-        rows = await self.pool.fetch(
+        cursor = await self.conn.execute(
             "SELECT id, rule_text, created_at FROM rules ORDER BY id"
         )
+        rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
     async def delete_rule(self, rule_id: int) -> bool:
@@ -141,8 +146,9 @@ class Database:
         Returns:
             True, если правило было найдено и удалено, иначе False.
         """
-        status = await self.pool.execute("DELETE FROM rules WHERE id = $1", rule_id)
-        return status == "DELETE 1"
+        cursor = await self.conn.execute("DELETE FROM rules WHERE id = ?", rule_id)
+        await self.conn.commit()
+        return cursor.rowcount == 1
 
     # ---------- glossary ----------
 
@@ -155,14 +161,12 @@ class Database:
             term: Термин на исходном языке (первичный ключ).
             translation: Перевод термина.
         """
-        await self.pool.execute(
-            """
-            INSERT INTO glossary (term, translation) VALUES ($1, $2)
-            ON CONFLICT (term) DO UPDATE SET translation = EXCLUDED.translation
-            """,
+        await self.conn.execute(
+            "INSERT OR REPLACE INTO glossary (term, translation) VALUES (?, ?)",
             term,
             translation,
         )
+        await self.conn.commit()
 
     async def get_glossary(self) -> list[dict]:
         """Возвращает все термины глоссария, отсортированные по термину.
@@ -170,9 +174,10 @@ class Database:
         Returns:
             Список словарей с ключами term, translation.
         """
-        rows = await self.pool.fetch(
+        cursor = await self.conn.execute(
             "SELECT term, translation FROM glossary ORDER BY term"
         )
+        rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
     async def delete_glossary_term(self, term: str) -> bool:
@@ -184,8 +189,9 @@ class Database:
         Returns:
             True, если термин был найден и удалён, иначе False.
         """
-        status = await self.pool.execute("DELETE FROM glossary WHERE term = $1", term)
-        return status == "DELETE 1"
+        cursor = await self.conn.execute("DELETE FROM glossary WHERE term = ?", term)
+        await self.conn.commit()
+        return cursor.rowcount == 1
 
     # ---------- notes ----------
 
@@ -203,21 +209,23 @@ class Database:
         Returns:
             ID вставленной заметки.
         """
-        return await self.pool.fetchval(
-            "INSERT INTO notes (category, tags, title, content, created_at) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        cursor = await self.conn.execute(
+            "INSERT INTO notes (category, tags, title, content, created_at) VALUES (?, ?, ?, ?, ?)",
             category,
             tags,
             title,
             content,
             self._now(),
         )
+        await self.conn.commit()
+        return cursor.lastrowid
 
     async def search_notes(
         self, query: str, category: Optional[str] = None
     ) -> list[dict]:
         """Ищет заметки по ключевым словам в заголовке, содержании или тегах.
 
-        Поиск регистронезависимый (ILIKE).
+        Поиск регистронезависимый (LIKE).
 
         Args:
             query: Поисковый запрос.
@@ -228,26 +236,31 @@ class Database:
         """
         like = f"%{query}%"
         if category:
-            rows = await self.pool.fetch(
+            cursor = await self.conn.execute(
                 """
                 SELECT id, category, tags, title, content, created_at
                 FROM notes
-                WHERE category = $1 AND (title ILIKE $2 OR content ILIKE $2 OR tags ILIKE $2)
+                WHERE category = ? AND (title LIKE ? OR content LIKE ? OR tags LIKE ?)
                 ORDER BY created_at DESC
                 """,
                 category,
                 like,
+                like,
+                like,
             )
         else:
-            rows = await self.pool.fetch(
+            cursor = await self.conn.execute(
                 """
                 SELECT id, category, tags, title, content, created_at
                 FROM notes
-                WHERE title ILIKE $1 OR content ILIKE $1 OR tags ILIKE $1
+                WHERE title LIKE ? OR content LIKE ? OR tags LIKE ?
                 ORDER BY created_at DESC
                 """,
                 like,
+                like,
+                like,
             )
+        rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
     async def get_all_notes(self) -> list[dict]:
@@ -256,9 +269,10 @@ class Database:
         Returns:
             Список словарей с данными всех заметок.
         """
-        rows = await self.pool.fetch(
+        cursor = await self.conn.execute(
             "SELECT id, category, tags, title, content, created_at FROM notes ORDER BY created_at DESC"
         )
+        rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
     async def delete_note(self, note_id: int) -> bool:
@@ -270,8 +284,9 @@ class Database:
         Returns:
             True, если заметка была найдена и удалена, иначе False.
         """
-        status = await self.pool.execute("DELETE FROM notes WHERE id = $1", note_id)
-        return status == "DELETE 1"
+        cursor = await self.conn.execute("DELETE FROM notes WHERE id = ?", note_id)
+        await self.conn.commit()
+        return cursor.rowcount == 1
 
     # ---------- chat_history ----------
 
@@ -282,13 +297,14 @@ class Database:
             role: Роль автора сообщения ("user" или "assistant").
             content: Текст сообщения.
         """
-        await self.pool.execute(
-            "INSERT INTO chat_history (role, content, created_at) VALUES ($1, $2, $3)",
+        await self.conn.execute(
+            "INSERT INTO chat_history (role, content, created_at) VALUES (?, ?, ?)",
             role,
             content,
             self._now(),
         )
         await self._trim_history()
+        await self.conn.commit()
 
     async def get_chat_history(self, limit: int = 15) -> list[dict]:
         """Возвращает последние сообщения из истории чата в хронологическом порядке.
@@ -299,10 +315,11 @@ class Database:
         Returns:
             Список словарей с ключами id, role, content, created_at.
         """
-        rows = await self.pool.fetch(
-            "SELECT id, role, content, created_at FROM chat_history ORDER BY id DESC LIMIT $1",
+        cursor = await self.conn.execute(
+            "SELECT id, role, content, created_at FROM chat_history ORDER BY id DESC LIMIT ?",
             limit,
         )
+        rows = await cursor.fetchall()
         # Возвращаем в хронологическом порядке (старые сначала)
         return [self._row_to_dict(r) for r in reversed(rows)]
 
@@ -312,8 +329,9 @@ class Database:
         Returns:
             Количество удалённых записей.
         """
-        status = await self.pool.execute("DELETE FROM chat_history")
-        return int(status.split()[-1])
+        cursor = await self.conn.execute("DELETE FROM chat_history")
+        await self.conn.commit()
+        return cursor.rowcount
 
     async def _trim_history(self, keep: int = 15) -> None:
         """Удаляет старые записи из истории чата, оставляя только последние keep сообщений.
@@ -321,30 +339,12 @@ class Database:
         Args:
             keep: Количество последних записей, которые необходимо оставить.
         """
-        await self.pool.execute(
+        await self.conn.execute(
             """
             DELETE FROM chat_history
             WHERE id NOT IN (
-                SELECT id FROM chat_history ORDER BY id DESC LIMIT $1
+                SELECT id FROM chat_history ORDER BY id DESC LIMIT ?
             )
             """,
             keep,
         )
-
-    # ---------- backup ----------
-
-    async def export_backup(self) -> str:
-        """Выгружает таблицы rules, glossary и notes в JSON-строку.
-
-        Returns:
-            JSON-строку с данными таблиц rules, glossary, notes.
-        """
-        rules = await self.get_rules()
-        glossary = await self.get_glossary()
-        notes = await self.get_all_notes()
-        data = {
-            "rules": rules,
-            "glossary": glossary,
-            "notes": notes,
-        }
-        return json.dumps(data, ensure_ascii=False, indent=2)

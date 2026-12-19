@@ -1,7 +1,7 @@
 aiogram==3.34.0
 openai==1.109.1
 python-dotenv==1.2.4
-asyncpg==0.30.0
+aiosqlite
 aiohttp==3.11.13
 pypdf==7.4.1
 python-docx==1.2.0
