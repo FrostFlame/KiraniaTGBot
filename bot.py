@@ -5,6 +5,8 @@ import sys
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
 
 from config import Config
 from database import Database
@@ -47,10 +49,20 @@ async def main() -> None:
     handlers.llm = llm_client
 
     # Инициализация бота
-    bot = Bot(
-        token=Config.TELEGRAM_TOKEN,
-        default=DefaultBotProperties(parse_mode=ParseMode.MARKDOWN),
-    )
+    if Config.TELEGRAM_API_URL:
+        session = AiohttpSession(
+            api=TelegramAPIServer.from_base(Config.TELEGRAM_API_URL)
+        )
+        bot = Bot(
+            token=Config.TELEGRAM_TOKEN,
+            session=session,
+            default=DefaultBotProperties(parse_mode=ParseMode.MARKDOWN),
+        )
+    else:
+        bot = Bot(
+            token=Config.TELEGRAM_TOKEN,
+            default=DefaultBotProperties(parse_mode=ParseMode.MARKDOWN),
+        )
     handlers.bot = bot
 
     dp = Dispatcher()

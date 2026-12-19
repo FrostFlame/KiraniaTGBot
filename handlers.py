@@ -2,7 +2,7 @@ import logging
 from typing import Optional
 
 from aiogram import Router, F, Bot
-from aiogram.types import Message
+from aiogram.types import Message, FSInputFile
 from aiogram.filters import Command
 from aiogram.enums import ParseMode
 
@@ -129,7 +129,8 @@ async def cmd_start_help(message: Message) -> None:
         "/del_term <слово> — удалить термин из словаря\n"
         "/notes [запрос или категория] — найти заметки\n"
         "/del_note <id> — удалить заметку по ID\n"
-        "/clear — очистить историю диалога\n\n"
+        "/clear — очистить историю диалога\n"
+        "/backup — сделать резервную копию базы данных\n\n"
         "Также ты можешь:\n"
         "• Присылать текст для перевода или запросы ассистенту\n"
         "• Отправлять голосовые и аудио (только для ассистента/заметок)\n"
@@ -297,6 +298,29 @@ async def cmd_clear(message: Message) -> None:
     assert db is not None
     count = await db.clear_chat_history()
     await message.answer(f"История диалога очищена (удалено записей: {count}).")
+
+
+@router.message(Command("backup"))
+async def cmd_backup(message: Message) -> None:
+    """Отправляет файл базы данных assistant.db (только для ALLOWED_USER_ID).
+
+    Args:
+        message: Сообщение с командой /backup.
+    """
+    if not await is_allowed(message.from_user.id):
+        await send_access_denied(message)
+        return
+    assert bot is not None
+    db_path = Config.DB_PATH
+    try:
+        await bot.send_document(
+            chat_id=message.chat.id,
+            document=FSInputFile(db_path),
+            caption="💾 Резервная копия базы данных assistant.db",
+        )
+    except Exception as exc:
+        logger.exception("Ошибка при создании резервной копии")
+        await message.answer(f"Ошибка при отправке резервной копии: {exc}")
 
 
 # ---------- Определение режима перевода ----------

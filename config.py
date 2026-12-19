@@ -25,6 +25,7 @@ class Config:
     """Конфигурация бота, загружаемая из переменных окружения (.env)."""
 
     TELEGRAM_TOKEN: str = os.getenv("TELEGRAM_TOKEN", "")
+    TELEGRAM_API_URL: str = os.getenv("TELEGRAM_API_URL", "")
     OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
     ALLOWED_USER_ID: int = _get_int_env("ALLOWED_USER_ID", 0)
