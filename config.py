@@ -25,17 +25,19 @@ class Config:
     """Конфигурация бота, загружаемая из переменных окружения (.env)."""
 
     TELEGRAM_TOKEN: str = os.getenv("TELEGRAM_TOKEN", "")
-    TELEGRAM_API_URL: str = os.getenv("TELEGRAM_API_URL", "")
     OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
     ALLOWED_USER_ID: int = _get_int_env("ALLOWED_USER_ID", 0)
-    TEXT_MODEL: str = os.getenv("TEXT_MODEL", "openrouter/free")
-    VISION_MODEL: str = os.getenv("VISION_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+    TEXT_MODEL: str = os.getenv("TEXT_MODEL", "mistral-large-latest")
+    VISION_MODEL: str = os.getenv("VISION_MODEL", "pixtral-large-latest")
 
-    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
-    GROQ_BASE_URL: str = "https://api.groq.com/openai/v1"
+    TELEGRAM_API_URL: str = os.getenv("TELEGRAM_API_URL", "https://api.telegram.org")
+    OPENROUTER_BASE_URL: str = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    GROQ_BASE_URL: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 
-    DB_PATH: str = "assistant.db"
+    DATABASE_URL: str = os.getenv("DATABASE_URL", "")
+
+    WEBHOOK_URL: str = os.getenv("WEBHOOK_URL", "")
 
     @classmethod
     def validate(cls) -> list[str]:
@@ -51,6 +53,8 @@ class Config:
             errors.append("OPENROUTER_API_KEY не задан в .env")
         if not cls.GROQ_API_KEY:
             errors.append("GROQ_API_KEY не задан в .env")
+        if not cls.DATABASE_URL:
+            errors.append("DATABASE_URL не задан в .env")
         if cls.ALLOWED_USER_ID == 0:
             errors.append("ALLOWED_USER_ID не задан в .env")
         return errors

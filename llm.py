@@ -51,7 +51,7 @@ class LLMClient:
 
     Attributes:
         db: Объект базы данных для получения правил, глоссария и истории.
-        openrouter: Клиент AsyncOpenAI для OpenRouter (текст, перевод, зрение).
+        llm: Клиент AsyncOpenAI для OpenRouter (текст, перевод, зрение).
         groq: Клиент AsyncOpenAI для Groq Whisper (расшифровка аудио).
         tool_executor: Исполнитель инструментов модели.
     """
@@ -63,7 +63,7 @@ class LLMClient:
             db: Экземпляр базы данных для доступа к правилам, глоссарию и истории.
         """
         self.db = db
-        self.openrouter = AsyncOpenAI(
+        self.llm = AsyncOpenAI(
             api_key=Config.OPENROUTER_API_KEY,
             base_url=Config.OPENROUTER_BASE_URL,
         )
@@ -290,7 +290,7 @@ class LLMClient:
         final_text = ""
 
         for _ in range(max_tool_rounds):
-            response = await self.openrouter.chat.completions.create(**kwargs)
+            response = await self.llm.chat.completions.create(**kwargs)
             msg = response.choices[0].message
 
             if not msg.tool_calls:
@@ -308,7 +308,7 @@ class LLMClient:
 
         if not final_text:
             # Последний ответ модели (может быть пустым, если закончились итерации)
-            response = await self.openrouter.chat.completions.create(**kwargs)
+            response = await self.llm.chat.completions.create(**kwargs)
             final_text = response.choices[0].message.content or ""
 
         if save_to_history:
@@ -338,7 +338,7 @@ class LLMClient:
             {"role": "system", "content": system_prompt + translation_instruction},
             {"role": "user", "content": text},
         ]
-        response = await self.openrouter.chat.completions.create(
+        response = await self.llm.chat.completions.create(
             model=Config.TEXT_MODEL,
             messages=messages,
             temperature=0.3,
@@ -373,7 +373,7 @@ class LLMClient:
                 ],
             },
         ]
-        response = await self.openrouter.chat.completions.create(
+        response = await self.llm.chat.completions.create(
             model=Config.VISION_MODEL,
             messages=messages,
             temperature=0.7,
