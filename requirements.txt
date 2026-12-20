@@ -1,5 +1,6 @@
 aiogram==3.34.0
 httpx
+aiohttp-socks
 openai==1.109.1
 python-dotenv==1.2.4
 aiosqlite
