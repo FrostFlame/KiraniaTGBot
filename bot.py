@@ -59,7 +59,10 @@ async def setup() -> tuple[Bot, Dispatcher, Database, LLMClient]:
     handlers.db = db
     handlers.llm = llm_client
 
-    session = AiohttpSession(api=TelegramAPIServer.from_base(Config.TELEGRAM_API_URL))
+    session = AiohttpSession(
+        api=TelegramAPIServer.from_base(Config.TELEGRAM_API_URL),
+        proxy=Config.get_proxy_url() if Config.TELEGRAM_API_URL == "https://api.telegram.org" else None,
+    )
     bot = Bot(
         token=Config.TELEGRAM_TOKEN,
         default=DefaultBotProperties(parse_mode=ParseMode.MARKDOWN),

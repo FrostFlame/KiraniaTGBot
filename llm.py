@@ -3,14 +3,23 @@ import json
 import logging
 from typing import Optional
 
+import httpx
 from openai import AsyncOpenAI
 
 from config import Config
 from database import Database
 from tools import ToolExecutor
 from utils import split_text_into_chunks
-
 logger = logging.getLogger(__name__)
+
+
+def _build_http_client() -> httpx.AsyncClient:
+    """Создаёт httpx.AsyncClient с системным прокси, если задан в окружении."""
+    proxy_url = Config.get_proxy_url()
+    if proxy_url:
+        return httpx.AsyncClient(proxy=proxy_url)
+    return httpx.AsyncClient()
+
 
 SYSTEM_PROMPT_BASE = """Ты — личный ассистент, переводчик и помощник ДМа в D&D.
 
@@ -63,13 +72,16 @@ class LLMClient:
             db: Экземпляр базы данных для доступа к правилам, глоссарию и истории.
         """
         self.db = db
+        http_client = _build_http_client()
         self.llm = AsyncOpenAI(
             api_key=Config.OPENROUTER_API_KEY,
             base_url=Config.OPENROUTER_BASE_URL,
+            http_client=http_client,
         )
         self.groq = AsyncOpenAI(
             api_key=Config.GROQ_API_KEY,
             base_url=Config.GROQ_BASE_URL,
+            http_client=http_client,
         )
         self.tool_executor = ToolExecutor(db)
 

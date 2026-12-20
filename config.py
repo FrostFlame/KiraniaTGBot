@@ -41,6 +41,14 @@ class Config:
 
     WEBHOOK_URL: str = os.getenv("WEBHOOK_URL", "")
 
+    @staticmethod
+    def get_proxy_url() -> str | None:
+        """Возвращает URL системного HTTP/HTTPS-прокси из окружения.
+
+        Приоритет: HTTPS_PROXY, затем HTTP_PROXY. Возвращает None, если не задано.
+        """
+        return os.getenv("HTTPS_PROXY") or os.getenv("HTTP_PROXY") or None
+
     @classmethod
     def validate(cls) -> list[str]:
         """Проверяет наличие обязательных параметров конфигурации.
