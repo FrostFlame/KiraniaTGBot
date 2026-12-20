@@ -1,15 +1,46 @@
 import asyncio
 import base64
+import functools
 import io
+import logging
 from typing import Callable, Optional
 
 from pypdf import PdfReader
 from docx import Document
 
 
+logger = logging.getLogger(__name__)
+
+
+def log_calls(func):
+    """Логирует начало и успешное завершение функции."""
+    func_logger = logging.getLogger(func.__module__)
+
+    if asyncio.iscoroutinefunction(func):
+
+        @functools.wraps(func)
+        async def wrapper(*args, **kwargs):
+            func_logger.info("start: %s", func.__qualname__)
+            result = await func(*args, **kwargs)
+            func_logger.info("finish: %s", func.__qualname__)
+            return result
+
+        return wrapper
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        func_logger.info("start: %s", func.__qualname__)
+        result = func(*args, **kwargs)
+        func_logger.info("finish: %s", func.__qualname__)
+        return result
+
+    return wrapper
+
+
 MAX_TELEGRAM_MESSAGE_LENGTH = 4096
 
 
+@log_calls
 def split_text_into_chunks(text: str, max_length: int = MAX_TELEGRAM_MESSAGE_LENGTH) -> list[str]:
     """Разбивает длинный текст на части не более max_length символов.
 
@@ -59,6 +90,7 @@ class DebounceBuffer:
         callback: Функция обратного вызова, вызываемая после склейки.
     """
 
+    @log_calls
     def __init__(self, delay: float = 1.5) -> None:
         """Инициализирует буфер дебаунса.
 
@@ -71,6 +103,7 @@ class DebounceBuffer:
         self._lock = asyncio.Lock()
         self.callback: Optional[Callable[[str], None]] = None
 
+    @log_calls
     async def add(self, text: str) -> None:
         """Добавляет часть текста в буфер и сбрасывает таймер дебаунса.
 
@@ -83,6 +116,7 @@ class DebounceBuffer:
                 self._task.cancel()
             self._task = asyncio.create_task(self._flush_after_delay())
 
+    @log_calls
     async def _flush_after_delay(self) -> None:
         """Ожидает задержку и передаёт склеенный текст в callback."""
         try:
@@ -96,6 +130,7 @@ class DebounceBuffer:
         if self.callback is not None and combined.strip():
             await self.callback(combined)
 
+    @log_calls
     async def flush(self) -> str:
         """Принудительно сбрасывает буфер, отменяя таймер.
 
@@ -111,6 +146,7 @@ class DebounceBuffer:
         return combined
 
 
+@log_calls
 def extract_text_from_pdf(file_bytes: bytes) -> str:
     """Извлекает текст из PDF-файла.
 
@@ -130,6 +166,7 @@ def extract_text_from_pdf(file_bytes: bytes) -> str:
     return "\n".join(parts)
 
 
+@log_calls
 def extract_text_from_docx(file_bytes: bytes) -> str:
     """Извлекает текст из DOCX-файла, включая содержимое таблиц.
 
@@ -151,6 +188,7 @@ def extract_text_from_docx(file_bytes: bytes) -> str:
     return "\n".join(parts)
 
 
+@log_calls
 def extract_text_from_txt(file_bytes: bytes) -> str:
     """Декодирует байты текстового файла в строку UTF-8.
 
@@ -163,6 +201,7 @@ def extract_text_from_txt(file_bytes: bytes) -> str:
     return file_bytes.decode("utf-8", errors="replace")
 
 
+@log_calls
 def encode_base64(file_bytes: bytes) -> str:
     """Кодирует байты в строку Base64.
 

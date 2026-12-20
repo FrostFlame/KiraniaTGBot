@@ -7,6 +7,7 @@ from typing import Optional
 import aiosqlite
 
 from config import Config
+from utils import log_calls
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ class Database:
         _conn: Внутреннее соединение aiosqlite (создаётся в connect()).
     """
 
+    @log_calls
     def __init__(self, db_path: Optional[str] = None) -> None:
         """Инициализирует объект базы данных.
 
@@ -32,12 +34,14 @@ class Database:
         self.db_path = db_path or Config.DB_PATH
         self._conn: Optional[aiosqlite.Connection] = None
 
+    @log_calls
     async def connect(self) -> None:
         """Устанавливает соединение с базой данных и инициализирует таблицы."""
         self._conn = await aiosqlite.connect(self.db_path)
         self._conn.row_factory = aiosqlite.Row
         await self._init_tables()
 
+    @log_calls
     async def close(self) -> None:
         """Закрывает соединение с базой данных, если оно открыто."""
         if self._conn is not None:
@@ -45,6 +49,7 @@ class Database:
             self._conn = None
 
     @property
+    @log_calls
     def conn(self) -> aiosqlite.Connection:
         """Возвращает активное соединение с базой данных.
 
@@ -55,6 +60,7 @@ class Database:
             raise RuntimeError("Database not connected. Call connect() first.")
         return self._conn
 
+    @log_calls
     async def _init_tables(self) -> None:
         """Создаёт все таблицы базы данных, если они ещё не существуют.
 
@@ -93,6 +99,7 @@ class Database:
         await self.conn.commit()
 
     @staticmethod
+    @log_calls
     def _row_to_dict(row) -> dict:
         """Преобразует запись aiosqlite.Row в словарь, превращая datetime в ISO-строку."""
         data = dict(row)
@@ -102,12 +109,14 @@ class Database:
         return data
 
     @staticmethod
+    @log_calls
     def _now() -> datetime:
         """Возвращает текущее UTC-время без временной зоны (для колонок TIMESTAMP)."""
         return datetime.now(timezone.utc).replace(tzinfo=None)
 
     # ---------- rules ----------
 
+    @log_calls
     async def add_rule(self, rule_text: str) -> int:
         """Добавляет новое правило поведения в таблицу rules.
 
@@ -125,6 +134,7 @@ class Database:
         await self.conn.commit()
         return cursor.lastrowid
 
+    @log_calls
     async def get_rules(self) -> list[dict]:
         """Возвращает все правила поведения, отсортированные по ID.
 
@@ -137,6 +147,7 @@ class Database:
         rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
+    @log_calls
     async def delete_rule(self, rule_id: int) -> bool:
         """Удаляет правило по его ID.
 
@@ -152,6 +163,7 @@ class Database:
 
     # ---------- glossary ----------
 
+    @log_calls
     async def add_glossary_term(self, term: str, translation: str) -> None:
         """Добавляет или обновляет термин в глоссарии перевода.
 
@@ -168,6 +180,7 @@ class Database:
         )
         await self.conn.commit()
 
+    @log_calls
     async def get_glossary(self) -> list[dict]:
         """Возвращает все термины глоссария, отсортированные по термину.
 
@@ -180,6 +193,7 @@ class Database:
         rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
+    @log_calls
     async def delete_glossary_term(self, term: str) -> bool:
         """Удаляет термин из глоссария.
 
@@ -195,6 +209,7 @@ class Database:
 
     # ---------- notes ----------
 
+    @log_calls
     async def add_note(
         self, category: str, title: str, content: str, tags: str = ""
     ) -> int:
@@ -220,6 +235,7 @@ class Database:
         await self.conn.commit()
         return cursor.lastrowid
 
+    @log_calls
     async def search_notes(
         self, query: str, category: Optional[str] = None
     ) -> list[dict]:
@@ -263,6 +279,7 @@ class Database:
         rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
+    @log_calls
     async def get_all_notes(self) -> list[dict]:
         """Возвращает все заметки, отсортированные по дате создания (сначала новые).
 
@@ -275,6 +292,7 @@ class Database:
         rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
 
+    @log_calls
     async def delete_note(self, note_id: int) -> bool:
         """Удаляет заметку по её ID.
 
@@ -290,6 +308,7 @@ class Database:
 
     # ---------- chat_history ----------
 
+    @log_calls
     async def add_chat_message(self, role: str, content: str) -> None:
         """Добавляет сообщение в историю чата и обрезает историю до последних 15 записей.
 
@@ -306,6 +325,7 @@ class Database:
         await self._trim_history()
         await self.conn.commit()
 
+    @log_calls
     async def get_chat_history(self, limit: int = 15) -> list[dict]:
         """Возвращает последние сообщения из истории чата в хронологическом порядке.
 
@@ -323,6 +343,7 @@ class Database:
         # Возвращаем в хронологическом порядке (старые сначала)
         return [self._row_to_dict(r) for r in reversed(rows)]
 
+    @log_calls
     async def clear_chat_history(self) -> int:
         """Полностью очищает историю чата.
 
@@ -333,6 +354,7 @@ class Database:
         await self.conn.commit()
         return cursor.rowcount
 
+    @log_calls
     async def _trim_history(self, keep: int = 15) -> None:
         """Удаляет старые записи из истории чата, оставляя только последние keep сообщений.
 

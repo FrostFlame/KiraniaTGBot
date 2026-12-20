@@ -14,6 +14,7 @@ from config import Config
 from database import Database
 from llm import LLMClient
 import handlers
+from utils import log_calls
 
 logging.basicConfig(
     level=logging.INFO,
@@ -26,11 +27,13 @@ HEALTH_PORT = 7860
 WEBHOOK_PATH = "/webhook"
 
 
+@log_calls
 async def health_handler(request: web.Request) -> web.Response:
     """Обработчик healthcheck (GET / -> 200 OK)."""
     return web.Response(text="OK", status=200)
 
 
+@log_calls
 async def start_health_server() -> web.AppRunner:
     """Запускает фоновый HTTP-сервер healthcheck на порту 7860."""
     app = web.Application()
@@ -43,6 +46,7 @@ async def start_health_server() -> web.AppRunner:
     return runner
 
 
+@log_calls
 async def setup() -> tuple[Bot, Dispatcher, Database, LLMClient]:
     """Инициализирует все зависимости: конфиг, БД, LLM, бота и диспетчер."""
     errors = Config.validate()
@@ -76,6 +80,7 @@ async def setup() -> tuple[Bot, Dispatcher, Database, LLMClient]:
     return bot, dp, db, llm_client
 
 
+@log_calls
 async def create_web_app() -> web.Application:
     """Создаёт aiohttp-приложение с вебхуком по пути /webhook (для WSGI/ASGI)."""
     bot, dp, db, llm_client = await setup()
@@ -93,6 +98,7 @@ async def create_web_app() -> web.Application:
     return app
 
 
+@log_calls
 async def run_webhook() -> None:
     """Запускает бота в режиме вебхука (aiohttp-сервер)."""
     bot, dp, db, llm_client = await setup()
@@ -125,6 +131,7 @@ async def run_webhook() -> None:
         await bot.session.close()
 
 
+@log_calls
 async def main() -> None:
     """Точка входа в приложение.
 

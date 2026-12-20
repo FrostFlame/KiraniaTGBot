@@ -11,6 +11,7 @@ from database import Database
 from llm import LLMClient
 from utils import (
     DebounceBuffer,
+    log_calls,
     split_text_into_chunks,
     extract_text_from_pdf,
     extract_text_from_docx,
@@ -40,6 +41,7 @@ _last_was_translation: dict[int, bool] = {}
 MAX_DOC_TEXT_CHARS = 24000
 
 
+@log_calls
 def get_debounce_buffer(user_id: int) -> DebounceBuffer:
     """Возвращает буфер дебаунса для пользователя, создавая его при первом обращении.
 
@@ -54,6 +56,7 @@ def get_debounce_buffer(user_id: int) -> DebounceBuffer:
     return _debounce_buffers[user_id]
 
 
+@log_calls
 async def ensure_bot_id() -> int:
     """Возвращает ID бота, кэшируя результат после первого вызова get_me().
 
@@ -70,6 +73,7 @@ async def ensure_bot_id() -> int:
 
 # ---------- Проверка доступа ----------
 
+@log_calls
 async def is_allowed(user_id: int) -> bool:
     """Проверяет, разрешён ли пользователю использовать бота.
 
@@ -93,6 +97,7 @@ async def is_allowed(user_id: int) -> bool:
     return allowed
 
 
+@log_calls
 async def send_access_denied(message: Message) -> None:
     """Отправляет пользователю сообщение о запрете доступа.
 
@@ -104,6 +109,7 @@ async def send_access_denied(message: Message) -> None:
 
 # ---------- Отправка длинных сообщений ----------
 
+@log_calls
 async def send_long_message_to(chat_id: int, text: str) -> None:
     """Отправляет длинный текст, разбивая его на части не более 4096 символов.
 
@@ -120,6 +126,7 @@ async def send_long_message_to(chat_id: int, text: str) -> None:
 # ---------- Команды ----------
 
 @router.message(Command("start", "help"))
+@log_calls
 async def cmd_start_help(message: Message) -> None:
     """Обрабатывает команды /start и /help: выводит справку по боту.
 
@@ -150,6 +157,7 @@ async def cmd_start_help(message: Message) -> None:
 
 
 @router.message(Command("rules"))
+@log_calls
 async def cmd_rules(message: Message) -> None:
     """Показывает все правила поведения из таблицы rules.
 
@@ -169,6 +177,7 @@ async def cmd_rules(message: Message) -> None:
 
 
 @router.message(Command("del_rule"))
+@log_calls
 async def cmd_del_rule(message: Message) -> None:
     """Удаляет правило поведения по указанному ID.
 
@@ -192,6 +201,7 @@ async def cmd_del_rule(message: Message) -> None:
 
 
 @router.message(Command("glossary"))
+@log_calls
 async def cmd_glossary(message: Message) -> None:
     """Показывает все термины из словаря перевода (таблица glossary).
 
@@ -211,6 +221,7 @@ async def cmd_glossary(message: Message) -> None:
 
 
 @router.message(Command("del_term"))
+@log_calls
 async def cmd_del_term(message: Message) -> None:
     """Удаляет термин из словаря перевода.
 
@@ -234,6 +245,7 @@ async def cmd_del_term(message: Message) -> None:
 
 
 @router.message(Command("notes"))
+@log_calls
 async def cmd_notes(message: Message) -> None:
     """Ищет и показывает заметки из таблицы notes по запросу или категории.
 
@@ -272,6 +284,7 @@ async def cmd_notes(message: Message) -> None:
 
 
 @router.message(Command("del_note"))
+@log_calls
 async def cmd_del_note(message: Message) -> None:
     """Удаляет заметку по указанному ID.
 
@@ -295,6 +308,7 @@ async def cmd_del_note(message: Message) -> None:
 
 
 @router.message(Command("clear"))
+@log_calls
 async def cmd_clear(message: Message) -> None:
     """Очищает историю диалога (таблица chat_history).
 
@@ -310,6 +324,7 @@ async def cmd_clear(message: Message) -> None:
 
 
 @router.message(Command("backup"))
+@log_calls
 async def cmd_backup(message: Message) -> None:
     """Отправляет пользователю файл базы данных assistant.db (только для ALLOWED_USER_ID).
 
@@ -338,6 +353,7 @@ async def cmd_backup(message: Message) -> None:
 TRIGGER_WORDS = ("переведи", "перевод", "translate", "translation", "перевесть")
 
 
+@log_calls
 def is_translation_request(text: str) -> bool:
     """Определяет, является ли текст запросом на перевод.
 
@@ -356,6 +372,7 @@ def is_translation_request(text: str) -> bool:
     return False
 
 
+@log_calls
 def strip_trigger(text: str) -> str:
     """Удаляет триггерное слово перевода из начала текста.
 
@@ -375,6 +392,7 @@ def strip_trigger(text: str) -> str:
 
 # ---------- Обработка текстового сообщения ----------
 
+@log_calls
 async def process_text_message(
     text: str,
     user_id: int,
@@ -420,6 +438,7 @@ async def process_text_message(
 
 
 @router.message(F.text & ~F.command)
+@log_calls
 async def handle_text(message: Message) -> None:
     """Обрабатывает входящие текстовые сообщения (не команды).
 
@@ -456,6 +475,7 @@ async def handle_text(message: Message) -> None:
 
 
 @router.message(F.voice | F.audio)
+@log_calls
 async def handle_voice_audio(message: Message) -> None:
     """Обрабатывает голосовые сообщения и аудиофайлы.
 
@@ -504,6 +524,7 @@ async def handle_voice_audio(message: Message) -> None:
 
 
 @router.message(F.document)
+@log_calls
 async def handle_document(message: Message) -> None:
     """Обрабатывает документы .txt, .pdf, .docx.
 
@@ -556,6 +577,7 @@ async def handle_document(message: Message) -> None:
 
 
 @router.message(F.photo)
+@log_calls
 async def handle_photo(message: Message) -> None:
     """Обрабатывает фотографии: анализирует через VISION_MODEL.
 

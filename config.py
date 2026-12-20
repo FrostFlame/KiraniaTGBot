@@ -3,7 +3,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+from utils import log_calls
 
+
+@log_calls
 def _get_int_env(name: str, default: int = 0) -> int:
     """Безопасно читает целочисленную переменную окружения.
 
@@ -42,6 +45,7 @@ class Config:
     WEBHOOK_URL: str = os.getenv("WEBHOOK_URL", "")
 
     @staticmethod
+    @log_calls
     def get_proxy_url() -> str | None:
         """Возвращает URL системного HTTP/HTTPS-прокси из окружения.
 
@@ -50,6 +54,7 @@ class Config:
         return os.getenv("HTTPS_PROXY") or os.getenv("HTTP_PROXY") or None
 
     @classmethod
+    @log_calls
     def validate(cls) -> list[str]:
         """Проверяет наличие обязательных параметров конфигурации.
 

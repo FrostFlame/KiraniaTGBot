@@ -9,10 +9,11 @@ from openai import AsyncOpenAI
 from config import Config
 from database import Database
 from tools import ToolExecutor
-from utils import split_text_into_chunks
+from utils import log_calls, split_text_into_chunks
 logger = logging.getLogger(__name__)
 
 
+@log_calls
 def _build_http_client() -> httpx.AsyncClient:
     """Создаёт httpx.AsyncClient с системным прокси, если задан в окружении."""
     proxy_url = Config.get_proxy_url()
@@ -65,6 +66,7 @@ class LLMClient:
         tool_executor: Исполнитель инструментов модели.
     """
 
+    @log_calls
     def __init__(self, db: Database) -> None:
         """Инициализирует клиент LLM.
 
@@ -87,6 +89,7 @@ class LLMClient:
 
     # ---------- системный промпт ----------
 
+    @log_calls
     async def build_system_prompt(self) -> str:
         """Собирает системный промпт с текущими правилами и глоссарием из БД.
 
@@ -106,6 +109,7 @@ class LLMClient:
 
     # ---------- OpenAI tools ----------
 
+    @log_calls
     async def get_openai_tools(self) -> list[dict]:
         """Возвращает описание всех доступных инструментов в формате OpenAI function calling.
 
@@ -191,6 +195,7 @@ class LLMClient:
             },
         ]
 
+    @log_calls
     async def execute_tool_calls(self, tool_calls: list) -> list[dict]:
         """Выполняет список вызовов инструментов, запрошенных моделью.
 
@@ -226,6 +231,7 @@ class LLMClient:
 
     # ---------- Groq Whisper ----------
 
+    @log_calls
     async def transcribe_audio(self, file_bytes: bytes, filename: str = "audio.ogg") -> str:
         """Расшифровывает аудио в текст с помощью Groq Whisper.
 
@@ -245,6 +251,7 @@ class LLMClient:
 
     # ---------- Основной запрос к LLM ----------
 
+    @log_calls
     async def chat_completion(
         self,
         user_text: str,
@@ -329,6 +336,7 @@ class LLMClient:
 
         return final_text
 
+    @log_calls
     async def translate_text(self, text: str) -> str:
         """Переводит текст на русский язык без сохранения в историю чата.
 
@@ -357,6 +365,7 @@ class LLMClient:
         )
         return response.choices[0].message.content or ""
 
+    @log_calls
     async def vision_completion(self, user_text: str, image_base64: str, image_mime: str = "image/jpeg") -> str:
         """Анализирует изображение через VISION_MODEL.
 

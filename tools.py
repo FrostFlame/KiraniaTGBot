@@ -1,6 +1,7 @@
 from typing import Any
 
 from database import Database
+from utils import log_calls
 
 
 class ToolExecutor:
@@ -17,6 +18,7 @@ class ToolExecutor:
         db: Экземпляр базы данных для выполнения операций.
     """
 
+    @log_calls
     def __init__(self, db: Database) -> None:
         """Инициализирует исполнитель инструментов.
 
@@ -25,6 +27,7 @@ class ToolExecutor:
         """
         self.db = db
 
+    @log_calls
     async def execute(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """Выполняет инструмент по имени с переданными аргументами.
 
