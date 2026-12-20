@@ -81,7 +81,16 @@ async def is_allowed(user_id: int) -> bool:
     Returns:
         True, если пользователь разрешён, иначе False.
     """
-    return user_id == Config.ALLOWED_USER_ID
+    allowed = user_id == Config.ALLOWED_USER_ID
+    if allowed:
+        logger.info("Разрешено обращение от telegram_user_id=%s", user_id)
+    else:
+        logger.warning(
+            "Отклонено обращение от telegram_user_id=%s (ALLOWED_USER_ID=%s)",
+            user_id,
+            Config.ALLOWED_USER_ID,
+        )
+    return allowed
 
 
 async def send_access_denied(message: Message) -> None:
