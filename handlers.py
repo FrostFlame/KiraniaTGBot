@@ -423,7 +423,10 @@ async def process_text_message(
 async def handle_text(message: Message) -> None:
     """Обрабатывает входящие текстовые сообщения (не команды).
 
-    Применяет дебаунс-буфер для склейки фрагментов длинных сообщений от Telegram.
+    В режиме вебхука (Config.WEBHOOK_URL задан) текст обрабатывается сразу,
+    без дебаунс-буфера: в WSGI-окружении PythonAnywhere цикл событий завершается
+    сразу после обработки вебхука, и фоновая задача не успевает сработать.
+    В режиме polling сообщения склеиваются дебаунс-буфером.
 
     Args:
         message: Входящее текстовое сообщение.
@@ -441,6 +444,10 @@ async def handle_text(message: Message) -> None:
     if message.reply_to_message and message.reply_to_message.from_user:
         if message.reply_to_message.from_user.id == await ensure_bot_id():
             reply_to_translation = _last_was_translation.get(chat_id, False)
+
+    if Config.WEBHOOK_URL:
+        await process_text_message(text, user_id, chat_id, reply_to_translation)
+        return
 
     buffer = get_debounce_buffer(user_id)
     buffer.callback = lambda combined, uid=user_id, cid=chat_id, rtt=reply_to_translation: \
