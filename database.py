@@ -128,8 +128,7 @@ class Database:
         """
         cursor = await self.conn.execute(
             "INSERT INTO rules (rule_text, created_at) VALUES (?, ?)",
-            rule_text,
-            self._now(),
+            (rule_text, self._now()),
         )
         await self.conn.commit()
         return cursor.lastrowid
@@ -157,7 +156,7 @@ class Database:
         Returns:
             True, если правило было найдено и удалено, иначе False.
         """
-        cursor = await self.conn.execute("DELETE FROM rules WHERE id = ?", rule_id)
+        cursor = await self.conn.execute("DELETE FROM rules WHERE id = ?", (rule_id,))
         await self.conn.commit()
         return cursor.rowcount == 1
 
@@ -175,8 +174,7 @@ class Database:
         """
         await self.conn.execute(
             "INSERT OR REPLACE INTO glossary (term, translation) VALUES (?, ?)",
-            term,
-            translation,
+            (term, translation),
         )
         await self.conn.commit()
 
@@ -203,7 +201,7 @@ class Database:
         Returns:
             True, если термин был найден и удалён, иначе False.
         """
-        cursor = await self.conn.execute("DELETE FROM glossary WHERE term = ?", term)
+        cursor = await self.conn.execute("DELETE FROM glossary WHERE term = ?", (term,))
         await self.conn.commit()
         return cursor.rowcount == 1
 
@@ -226,11 +224,7 @@ class Database:
         """
         cursor = await self.conn.execute(
             "INSERT INTO notes (category, tags, title, content, created_at) VALUES (?, ?, ?, ?, ?)",
-            category,
-            tags,
-            title,
-            content,
-            self._now(),
+            (category, tags, title, content, self._now()),
         )
         await self.conn.commit()
         return cursor.lastrowid
@@ -259,10 +253,7 @@ class Database:
                 WHERE category = ? AND (title LIKE ? OR content LIKE ? OR tags LIKE ?)
                 ORDER BY created_at DESC
                 """,
-                category,
-                like,
-                like,
-                like,
+                (category, like, like, like),
             )
         else:
             cursor = await self.conn.execute(
@@ -272,9 +263,7 @@ class Database:
                 WHERE title LIKE ? OR content LIKE ? OR tags LIKE ?
                 ORDER BY created_at DESC
                 """,
-                like,
-                like,
-                like,
+                (like, like, like),
             )
         rows = await cursor.fetchall()
         return [self._row_to_dict(r) for r in rows]
@@ -302,7 +291,7 @@ class Database:
         Returns:
             True, если заметка была найдена и удалена, иначе False.
         """
-        cursor = await self.conn.execute("DELETE FROM notes WHERE id = ?", note_id)
+        cursor = await self.conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
         await self.conn.commit()
         return cursor.rowcount == 1
 
@@ -318,9 +307,7 @@ class Database:
         """
         await self.conn.execute(
             "INSERT INTO chat_history (role, content, created_at) VALUES (?, ?, ?)",
-            role,
-            content,
-            self._now(),
+            (role, content, self._now()),
         )
         await self._trim_history()
         await self.conn.commit()
@@ -337,7 +324,7 @@ class Database:
         """
         cursor = await self.conn.execute(
             "SELECT id, role, content, created_at FROM chat_history ORDER BY id DESC LIMIT ?",
-            limit,
+            (limit,),
         )
         rows = await cursor.fetchall()
         # Возвращаем в хронологическом порядке (старые сначала)
@@ -368,5 +355,5 @@ class Database:
                 SELECT id FROM chat_history ORDER BY id DESC LIMIT ?
             )
             """,
-            keep,
+            (keep,),
         )

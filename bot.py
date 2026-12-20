@@ -148,6 +148,7 @@ async def main() -> None:
 
     logger.info("Бот запускается (polling)...")
     try:
+        await bot.delete_webhook(drop_pending_updates=False)
         await dp.start_polling(bot)
     finally:
         await runner.cleanup()
